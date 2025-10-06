@@ -142,9 +142,9 @@ class InspectionsRepository {
   Future<InspectionSubmissionResult> submitInspection(InspectionDraftModel draft) async {
     final raw = draft.toOfflinePayload();
     final cleaned = Map<String, dynamic>.from(raw)..remove('inspector');
-    final formData = await _formDataFromPayload(cleaned);
+    final requestData = await _encodeInspectionPayload(cleaned);
     try {
-      final response = await _apiClient.post<dynamic>(ApiEndpoints.inspections, data: formData);
+      final response = await _apiClient.post<dynamic>(ApiEndpoints.inspections, data: requestData);
       final data = response.data;
       if (data is Map<String, dynamic> && data['id'] is int) {
         final id = data['id'] as int;
@@ -174,8 +174,8 @@ class InspectionsRepository {
     for (final payload in pending) {
       try {
         final cleaned = Map<String, dynamic>.from(payload)..remove('inspector');
-        final formData = await _formDataFromPayload(cleaned);
-        final response = await _apiClient.post<dynamic>(ApiEndpoints.inspections, data: formData);
+        final requestData = await _encodeInspectionPayload(cleaned);
+        final response = await _apiClient.post<dynamic>(ApiEndpoints.inspections, data: requestData);
         final data = response.data;
         if (data is Map<String, dynamic> && data['id'] is int) {
           final id = data['id'] as int;
@@ -192,7 +192,7 @@ class InspectionsRepository {
 
   String resolveMediaUrl(String path) => _apiClient.resolveUrl(path);
 
-  Future<FormData> _formDataFromPayload(Map<String, dynamic> payload) async {
+  Future<Object> _encodeInspectionPayload(Map<String, dynamic> payload) async {
     final body = Map<String, dynamic>.from(payload);
     final rawResponses = (payload['item_responses'] as List<dynamic>? ?? <dynamic>[])
         .whereType<Map<String, dynamic>>()
@@ -207,17 +207,27 @@ class InspectionsRepository {
           if (entry is! String || entry.isEmpty) {
             continue;
           }
-          if (kIsWeb) {
-            if (entry.startsWith('data:image')) {
-              final base64Part = entry.split(',').last;
-              try {
-                final bytes = base64Decode(base64Part);
-                final multipart = MultipartFile.fromBytes(bytes, filename: 'photo_${DateTime.now().millisecondsSinceEpoch}.png');
-                uploads.add({'image': multipart});
-              } catch (_) {
-                continue;
-              }
+          if (entry.startsWith('data:image')) {
+            if (kIsWeb) {
+              uploads.add({'image': entry});
+              continue;
             }
+            final base64Part = entry.split(',').last;
+            try {
+              final bytes = base64Decode(base64Part);
+              final multipart = MultipartFile.fromBytes(
+                bytes,
+                filename: 'photo_${DateTime.now().millisecondsSinceEpoch}.png',
+              );
+              uploads.add({'image': multipart});
+              continue;
+            } catch (_) {
+              uploads.add({'image': entry});
+              continue;
+            }
+          }
+          if (kIsWeb) {
+            uploads.add({'image': entry});
             continue;
           }
           final filePath = entry.startsWith('file://') ? entry.substring(7) : entry;
@@ -225,7 +235,10 @@ class InspectionsRepository {
           if (!await file.exists()) {
             continue;
           }
-          final multipart = await MultipartFile.fromFile(file.path, filename: p.basename(file.path));
+          final multipart = await MultipartFile.fromFile(
+            file.path,
+            filename: p.basename(file.path),
+          );
           uploads.add({'image': multipart});
         }
         if (uploads.isNotEmpty) {
@@ -235,6 +248,9 @@ class InspectionsRepository {
       transformed.add(responseCopy);
     }
     body['item_responses'] = transformed;
+    if (kIsWeb) {
+      return body;
+    }
     return FormData.fromMap(body);
   }
 
