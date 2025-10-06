@@ -43,6 +43,12 @@
           <p class="text-muted">{{ inspection.general_notes|linebreaks }}</p>
         </div>
         {% endif %}
+        <div class="mt-3 d-flex flex-wrap gap-2">
+          <span class="badge bg-primary text-white">Total Items: {{ inspection.item_responses.count }}</span>
+          <span class="badge bg-success text-white">Passed: {{ passed_count }}</span>
+          <span class="badge bg-danger text-white">Failed: {{ failed_count }}</span>
+          <span class="badge bg-secondary text-white">N/A: {{ na_count }}</span>
+        </div>
       </div>
     </div>
 
